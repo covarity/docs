@@ -5,11 +5,19 @@ on:
     branches: 
     - master
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Restrict the group to this publishing workflow before enabling it.
+    runs-on:
+      group: cuttlefish-release
+      labels: [self-hosted, cuttlefish, linux, release-publishing]
     steps:
-    - uses: actions/checkout@v1
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
     - name: install dependencies
       working-directory: website
       run: npm install
@@ -24,9 +32,12 @@ jobs:
         CURRENT_BRANCH: master
       
       run: |
+        set -euo pipefail
+        umask 077
+        publish_home="$(mktemp -d "$RUNNER_TEMP/docs-publisher.XXXXXXXX")"
+        trap 'rm -rf -- "$publish_home"' EXIT
+        export HOME="$publish_home"
         git config --global user.email "${GIT_USER}@users.noreply.github.com"
         git config --global user.name "${GIT_USER}"
         echo "machine github.com login ${GIT_USER} password ${GITHUB_TOKEN}" > ~/.netrc
-        # Update origin with token
-        git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git
         npm run publish-gh-pages
